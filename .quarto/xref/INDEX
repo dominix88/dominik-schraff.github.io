@@ -19,5 +19,11 @@
   },
   "projects.qmd": {
     "projects.html": "e5ef6193"
+  },
+  "eu-ned/about.qmd": {
+    "about.html": "3c787355"
+  },
+  "eu-ned/index.qmd": {
+    "index.html": "46b264dc"
   }
 }

@@ -1,0 +1,450 @@
+---
+title: "EU-NED Explorer"
+subtitle: "Regional results of national parliamentary elections in Europe, 1990–2025"
+page-layout: full
+format:
+  html:
+    css: euned.css
+    toc: false
+execute:
+  echo: false
+include-in-header:
+  text: |
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+---
+
+Explore the [European NUTS-Level Election Dataset (EU-NED)](about.qmd) region by region. Choose a party family, a single party or turnout, move the year slider, and click a region to see how its results changed over time. For each country, the map shows the **most recent election up to the selected year**.
+
+::: {.euned-controls}
+
+```{ojs}
+viewof mode = Inputs.radio(new Map([["Party family", "family"], ["Party", "party"], ["Turnout", "turnout"]]),
+  {value: "family", label: "Show"})
+```
+
+```{ojs}
+viewof country = Inputs.select(new Map([["All countries", "ALL"], ...countryOptions]), {label: "Country", value: "ALL"})
+```
+
+```{ojs}
+viewof family = Inputs.select(families, {label: "Party family", value: "Social democracy"})
+```
+
+```{ojs}
+viewof party = country === "ALL"
+  ? Object.assign(html`<div style="font-size:.85rem;color:#666;max-width:16rem">Select a country to map an individual party.</div>`, {value: null})
+  : Inputs.select(partyOptions, {label: "Party", format: p => `${p.abbr}${p.en ? " – " + p.en : ""}`})
+```
+
+```{ojs}
+viewof measure = Inputs.radio(new Map([["Level", "level"], ["Change since previous election", "change"]]),
+  {value: "level", label: "Measure"})
+```
+
+```{ojs}
+viewof year = {
+  const years = d3.range(minYear, maxYear + 1);
+  const form = html`<form class="yr-scrubber">
+    <button type="button" name="b">▶ Play</button>
+    <input type="range" name="i" min="0" max="${years.length - 1}" step="1" value="${years.length - 1}" aria-label="Year">
+    <output name="o"></output></form>`;
+  let timer = null;
+  const show = k => { form.i.value = k; form.value = years[k]; form.o.value = years[k]; };
+  const stop = () => { clearInterval(timer); timer = null; form.b.textContent = "▶ Play"; };
+  form.i.oninput = () => show(+form.i.value);
+  form.b.onclick = () => {
+    if (timer) return stop();
+    let k = +form.i.value >= years.length - 1 ? 0 : +form.i.value;
+    show(k); form.dispatchEvent(new Event("input", {bubbles: true}));
+    form.b.textContent = "❚❚ Pause";
+    timer = setInterval(() => {
+      k += 1; show(k); form.dispatchEvent(new Event("input", {bubbles: true}));
+      if (k >= years.length - 1) stop();
+    }, 900);
+  };
+  form.onsubmit = e => e.preventDefault();
+  invalidation.then(stop);
+  show(years.length - 1);
+  return form;
+}
+```
+
+:::
+
+::: {.euned-grid}
+
+::: {.euned-main}
+
+```{ojs}
+viewof legendBox = Object.assign(html`<div class="euned-legend"></div>`, {value: null})
+```
+
+```{ojs}
+//| output: false
+viewof legendBox.replaceChildren(Plot.legend({color: {...scale.legend, label: measureLabel}, width: 340, ticks: 6,
+  tickFormat: measure === "change" ? (d => (d > 0 ? "+" : "") + d) : (d => d)}))
+```
+
+```{ojs}
+viewof selected = {
+  const div = html`<div class="euned-map" role="application" aria-label="Map of European NUTS regions"></div>`;
+  div.value = null;
+  const m = L.map(div, {preferCanvas: true, zoomSnap: 0.25, zoomDelta: 0.5, minZoom: 2.5, maxZoom: 10});
+  m.attributionControl.setPrefix(false);
+  m.attributionControl.addAttribution("Boundaries © EuroGeographics / Eurostat GISCO · Data: EU-NED v2.0");
+  L.geoJSON(bgGeo, {interactive: false,
+    style: {fillColor: "#ecebe8", fillOpacity: 1, color: "#c8c6c1", weight: 0.7}}).addTo(m);
+  const group = L.featureGroup().addTo(m);
+  const layers = new Map();
+  L.geoJSON(geo, {onEachFeature: (f, layer) => {
+    const id = f.properties.id;
+    layers.set(id, layer);
+    layer.bindTooltip(() => div.tooltipFor ? div.tooltipFor(id) : id, {sticky: true, direction: "top", offset: [0, -8]});
+    layer.on("mouseover", () => { layer.setStyle({weight: 2, color: "#222"}); });
+    layer.on("mouseout", () => { if (div.styleFor) layer.setStyle(div.styleFor(id)); });
+    layer.on("click", e => {
+      L.DomEvent.stopPropagation(e);
+      div.value = id; div.dispatchEvent(new Event("input", {bubbles: true}));
+    });
+  }});
+  m.on("click", () => { div.value = null; div.dispatchEvent(new Event("input", {bubbles: true})); });
+  m.setView([52, 14], 4);
+  // fit requests wait until the container has a real size
+  let pending = null;
+  const applyFit = () => {
+    if (!pending || div.clientWidth < 50) return;
+    m.invalidateSize();
+    m.fitBounds(pending.bounds, pending.opts);
+    pending = null;
+  };
+  div.fit = (bounds, opts = {}) => { pending = {bounds, opts}; applyFit(); };
+  const ro = new ResizeObserver(() => { m.invalidateSize(); applyFit(); });
+  ro.observe(div);
+  invalidation.then(() => { ro.disconnect(); m.remove(); });
+  Object.assign(div, {map: m, group, layers});
+  return div;
+}
+```
+
+```{ojs}
+html`<div class="euned-note">${noteText}</div>`
+```
+
+<details><summary>Table view of the mapped values</summary>
+
+```{ojs}
+Inputs.table(tableRows, {
+  columns: ["region", "nuts", "country", "election", "value"],
+  header: {region: "Region", nuts: "NUTS", country: "Country", election: "Election", value: measureLabel},
+  format: {value: v => v == null ? "–" : fmt(v)},
+  sort: "value", reverse: true, rows: 14
+})
+```
+
+</details>
+
+:::
+
+::: {.euned-side}
+
+```{ojs}
+viewof sideBox = Object.assign(html`<div></div>`, {value: null})
+```
+
+```{ojs}
+//| output: false
+viewof sideBox.replaceChildren(sidePanel)
+```
+
+```{ojs}
+//| output: false
+sidePanel = {
+  const id = selected;
+  const cc = id ? regionCountry.get(id) : (country !== "ALL" ? country : null);
+  if (!cc) return html`<div class="euned-side-inner"><h3>Region details</h3>
+    <p class="hint">Click a region on the map to see its results and how they changed over time. Choose a country to see national results.</p></div>`;
+  const es = byCountry.get(cc);
+  const e = current.get(cc);
+  const r = id ? e?.regions.get(id) : e?.nat;
+  const title = id ? (regionName.get(id) || id) : countryName.get(cc);
+
+  // composition bar chart for the current election
+  let bars = html`<p class="hint">No election in this region up to ${year}.</p>`;
+  if (r && r.vv) {
+    let rows;
+    if (mode === "party") {
+      rows = [...r.pv].map(([p, v]) => ({label: parties[p].abbr, name: parties[p].en, fam: families[parties[p].fam], share: 100 * v / r.vv, hl: p === sel.pi}))
+        .sort((a, b) => (a.label === "OTHER") - (b.label === "OTHER") || b.share - a.share).slice(0, 12);
+    } else {
+      rows = families.map((f, k) => ({label: f, name: f, fam: f, share: 100 * r.fam[k] / r.vv, hl: mode === "family" && f === family}))
+        .filter(d => d.share >= 0.05);
+    }
+    bars = Plot.plot({
+      width: 380, height: 26 * rows.length + 30, marginLeft: 150, marginRight: 46,
+      x: {axis: null, domain: [0, Math.max(...rows.map(d => d.share)) * 1.05]},
+      y: {label: null, domain: rows.map(d => d.label), tickSize: 0},
+      marks: [
+        Plot.barX(rows, {x: "share", y: "label", fill: d => famColor.get(d.fam), insetTop: 3, insetBottom: 3, rx: 2,
+                         stroke: d => d.hl ? "#111" : "none", strokeWidth: 1.5,
+                         tip: true, title: d =>`${d.name}\n${d.fam}\n${d3.format(".1f")(d.share)}%`}),
+        Plot.text(rows, {x: "share", y: "label", text: d => d3.format(".1f")(d.share) + "%", dx: 4, textAnchor: "start", fill: "#333"}),
+        Plot.ruleX([0], {stroke: "#999"})
+      ]});
+  }
+
+  // time series: region vs. national
+  const series = [];
+  for (const el of es) {
+    const vNat = value(null, el, true);
+    if (vNat != null) series.push({key: el.key, label: el.label, v: vNat, who: "National"});
+    if (id) { const v = value(id, el); if (v != null) series.push({key: el.key, label: el.label, v, who: "Region"}); }
+  }
+  const col = mode === "family" ? famColor.get(family) : mode === "party" && party ? famColor.get(families[party.fam]) : "#2c6fad";
+  const noSeries = mode === "party" && cc !== sel.pcc;
+  const line = noSeries || !series.length ? html`<p class="hint">${noSeries ? "Select this country to chart individual parties." : "No data for this selection."}</p>` :
+    Plot.plot({
+      width: 380, height: 230, marginLeft: 40, marginRight: 12, marginBottom: 30,
+      x: {label: null, tickFormat: d => String(Math.floor(d)), ticks: 6},
+      y: {label: measureLabel, grid: true, nice: true, zero: measure !== "change" && mode !== "turnout"},
+      color: {domain: ["Region", "National"], range: [col, "#777"]},
+      marks: [
+        measure === "change" ? Plot.ruleY([0], {stroke: "#999"}) : null,
+        e ? Plot.ruleX([e.key], {stroke: "#bbb", strokeDasharray: "2,3"}) : null,
+        Plot.line(series, {x: "key", y: "v", stroke: "who", strokeWidth: 2, strokeDasharray: d => d.who === "National" ? "5,3" : null, curve: "linear"}),
+        Plot.dot(series, {x: "key", y: "v", fill: "who", r: 3.5, stroke: "white", strokeWidth: 1}),
+        Plot.tip(series, Plot.pointer({x: "key", y: "v", title: d => `${d.who === "Region" ? title : countryName.get(cc)}\nElection ${d.label}\n${fmt(d.v)}${measure === "change" ? " pp" : "%"}`}))
+      ]});
+
+  const turnout = r && r.el && r.tv != null ? ` · turnout ${d3.format(".1f")(100 * r.tv / r.el)}%` : "";
+  return html`<div>
+    <h3>${title}</h3>
+    <div class="meta">${id ? `${countryName.get(cc)} · NUTS ${id}` : "National total (regions in EU-NED)"}${e ? ` · election ${e.label}` : ""}${turnout}</div>
+    <h6>${mode === "party" ? "Party vote shares" : "Vote shares by party family"}${e ? ", " + e.label : ""}</h6>
+    ${bars}
+    <h6 style="margin-top:1rem">${measureLabel} over time</h6>
+    ${noSeries || !series.length ? "" : html`<div class="euned-key">${id ? html`<span style="--c:${col}">${title}</span>` : ""}<span class="dash" style="--c:#777">${countryName.get(cc)} (national)</span></div>`}
+    ${line}
+  </div>`;
+}
+```
+
+:::
+
+:::
+
+```{ojs}
+//| output: false
+// ------------------------------------------------------------------ libraries & data
+L = require("leaflet@1.9.4")
+raw = FileAttachment("data/euned_votes.json").json()
+geo = FileAttachment("data/euned_regions.geojson").json()
+bgGeo = FileAttachment("data/euned_background.geojson").json()
+```
+
+```{ojs}
+//| output: false
+families = raw.families
+famColor = new Map([
+  ["Communist/Socialist", "#8c1d18"], ["Social democracy", "#e0393e"], ["Green/Ecologist", "#3b9b3b"],
+  ["Liberal", "#e3a90b"], ["Christian democracy", "#ee8a1a"], ["Agrarian", "#768b26"],
+  ["Conservative", "#1f5fa8"], ["Right-wing", "#5b3a1e"], ["Special issue", "#8a5fb0"],
+  ["No family", "#8c8c8c"], ["Not linked to ParlGov", "#b3b3b3"], ["Other (small parties)", "#cfcfcf"]
+])
+countryName = new Map(Object.entries(raw.countries))
+countryOptions = [...countryName].sort((a, b) => a[1].localeCompare(b[1])).map(([cc, n]) => [n, cc])
+parties = raw.parties.map(([cc, abbr, en, nat, pfid, f], i) => ({i, cc, abbr, en: en || nat || "", nat, pfid, fam: f}))
+regionName = new Map(geo.features.map(f => [f.properties.id, f.properties.name]))
+regionCountry = new Map(geo.features.map(f => [f.properties.id, f.properties.cc]))
+```
+
+```{ojs}
+//| output: false
+// One object per election: region results plus national totals
+elections = {
+  const out = raw.elections.map(e => {
+    const nat = {el: 0, tv: 0, vv: 0, pv: new Map(), fam: new Float64Array(families.length), hasEl: true, hasTv: true};
+    const regions = new Map();
+    for (const [code, el, tv, vv0, res] of e.r) {
+      const fam = new Float64Array(families.length), pv = new Map();
+      let sum = 0;
+      for (let k = 0; k < res.length; k += 2) {
+        const p = res[k], v = res[k + 1];
+        pv.set(p, (pv.get(p) || 0) + v); fam[parties[p].fam] += v; sum += v;
+        nat.pv.set(p, (nat.pv.get(p) || 0) + v); nat.fam[parties[p].fam] += v;
+      }
+      const vv = vv0 || sum;
+      regions.set(code, {code, el, tv, vv, pv, fam});
+      nat.vv += vv;
+      if (el == null) nat.hasEl = false; else nat.el += el;
+      if (tv == null) nat.hasTv = false; else nat.tv += tv;
+    }
+    if (!nat.hasEl) nat.el = null;
+    if (!nat.hasTv) nat.tv = null;
+    return {cc: e.cc, label: e.label, key: e.key, year: Math.floor(e.key), regions, nat};
+  });
+  const byCc = d3.group(out, e => e.cc);
+  for (const es of byCc.values()) {
+    es.sort((a, b) => a.key - b.key);
+    es.forEach((e, k) => { e.prev = es[k - 1] || null; });
+  }
+  return out;
+}
+byCountry = d3.group(elections, e => e.cc)
+minYear = d3.min(elections, e => e.year)
+maxYear = d3.max(elections, e => e.year)
+partyTotal = {
+  const t = new Float64Array(parties.length);
+  for (const e of elections) for (const [p, v] of e.nat.pv) t[p] += v;
+  return t;
+}
+partyOptions = parties.filter(p => p.cc === country && p.abbr !== "OTHER").sort((a, b) => partyTotal[b.i] - partyTotal[a.i])
+```
+
+```{ojs}
+//| output: false
+// ------------------------------------------------------------------ the measure
+sel = ({mode, fi: families.indexOf(family), pi: party ? party.i : null, pcc: party ? party.cc : null})
+
+function rawValue(r, e) {
+  if (!r || !e) return null;
+  if (sel.mode === "turnout") return (r.el && r.tv != null) ? 100 * r.tv / r.el : null;
+  if (!r.vv) return null;
+  if (sel.mode === "family") return 100 * r.fam[sel.fi] / r.vv;
+  if (sel.pi == null || e.cc !== sel.pcc || !e.nat.pv.has(sel.pi)) return null;  // party did not run
+  return 100 * (r.pv.get(sel.pi) || 0) / r.vv;
+}
+
+function value(code, e, isNat = false) {
+  const r = isNat ? e?.nat : e?.regions.get(code);
+  const v = rawValue(r, e);
+  if (measure !== "change" || v == null) return v;
+  const p = e.prev;
+  const pv = rawValue(isNat ? p?.nat : p?.regions.get(code), p);
+  return pv == null ? null : v - pv;
+}
+
+// each country's most recent election up to the selected year
+current = {
+  const m = new Map();
+  for (const [cc, es] of byCountry) {
+    let cur = null;
+    for (const e of es) if (e.year <= year) cur = e;
+    if (cur) m.set(cc, cur);
+  }
+  return m;
+}
+
+measureLabel = {
+  const what = mode === "turnout" ? "Turnout" : mode === "family" ? `${family} vote share` : `${party ? party.abbr : "Party"} vote share`;
+  const lower = mode === "party" ? what : what.charAt(0).toLowerCase() + what.slice(1);
+  return measure === "change" ? `Change in ${lower} (pp)` : `${what} (%)`;
+}
+fmt = v => (measure === "change" && v > 0 ? "+" : "") + d3.format(".1f")(v)
+```
+
+```{ojs}
+//| output: false
+// ------------------------------------------------------------------ color scale (fixed across years)
+scale = {
+  const vals = [];
+  for (const e of elections) {
+    if (country !== "ALL" && e.cc !== country) continue;
+    if (mode === "party" && e.cc !== sel.pcc) continue;
+    for (const code of e.regions.keys()) {
+      const v = value(code, e);
+      if (v != null && isFinite(v)) vals.push(measure === "change" ? Math.abs(v) : v);
+    }
+  }
+  vals.sort(d3.ascending);
+  const base = mode === "family" ? famColor.get(family) : mode === "party" && party ? famColor.get(families[party.fam]) : "#2c6fad";
+  if (measure === "change") {
+    const m = Math.max(2, Math.ceil((d3.quantileSorted(vals, 0.98) || 2) / 2) * 2);
+    const interp = d3.interpolatePRGn;
+    return {domain: [-m, m], color: v => interp((Math.max(-m, Math.min(m, v)) + m) / (2 * m)), legend: {type: "diverging", domain: [-m, m], scheme: "PRGn"}};
+  }
+  let lo = 0, hi = Math.max(5, Math.ceil((d3.quantileSorted(vals, 0.98) || 5) / 5) * 5);
+  if (mode === "turnout") { lo = Math.floor((d3.quantileSorted(vals, 0.02) || 40) / 5) * 5; hi = Math.min(100, Math.ceil((d3.quantileSorted(vals, 0.98) || 90) / 5) * 5); }
+  const c = d3.color(base);
+  const interp = d3.piecewise(d3.interpolateLab, ["#f6f4f0", c.formatHex(), c.darker(1.1).formatHex()]);
+  return {domain: [lo, hi], color: v => interp(Math.max(0, Math.min(1, (v - lo) / (hi - lo)))),
+          legend: {type: "linear", domain: [lo, hi], interpolate: interp}};
+}
+
+```
+
+```{ojs}
+//| output: false
+// ------------------------------------------------------------------ update the map
+mapState = {
+  const el = viewof selected;
+  const vals = new Map(), styles = new Map();
+  const NA = "#dcdad5";
+  for (const [id, layer] of el.layers) {
+    const cc = regionCountry.get(id);
+    const e = current.get(cc);
+    const visible = e && e.regions.has(id) && (mode !== "party" || cc === sel.pcc);
+    if (!visible) { if (el.group.hasLayer(layer)) el.group.removeLayer(layer); continue; }
+    const v = value(id, e);
+    vals.set(id, {v, e});
+    const isSel = id === selected;
+    const s = {fillColor: v == null ? NA : scale.color(v), fillOpacity: 1, color: isSel ? "#111" : "#ffffff",
+               weight: isSel ? 2.4 : 0.5, opacity: 1};
+    styles.set(id, s);
+    layer.setStyle(s);
+    if (!el.group.hasLayer(layer)) el.group.addLayer(layer);
+  }
+  if (selected && el.layers.has(selected) && el.group.hasLayer(el.layers.get(selected))) el.layers.get(selected).bringToFront();
+  el.styleFor = id => styles.get(id);
+  el.tooltipFor = id => {
+    const d = vals.get(id);
+    if (!d) return regionName.get(id) || id;
+    const prev = measure === "change" && d.e.prev ? ` vs. ${d.e.prev.label}` : "";
+    return `<b>${regionName.get(id) || id}</b> <span style="color:#777">${id}</span><br>` +
+      `${countryName.get(d.e.cc)} · election ${d.e.label}${prev}<br>` +
+      `${measureLabel}: <b>${d.v == null ? "no data" : fmt(d.v)}</b>`;
+  };
+  return vals;
+}
+
+// zoom to the selected country
+zoom = {
+  const el = viewof selected;
+  if (country === "ALL") { el.fit([[35, -10.5], [70.5, 42]]); return "ALL"; }
+  const b = L.latLngBounds([]);
+  for (const [id, layer] of el.layers)
+    if (regionCountry.get(id) === country && !/^(FRY|ES70|PT2|PT3)/.test(id)) b.extend(layer.getBounds());
+  if (b.isValid()) el.fit(b, {padding: [20, 20], maxZoom: 8});
+  return country;
+}
+```
+
+```{ojs}
+//| output: false
+// ------------------------------------------------------------------ notes & table
+noteText = {
+  const shown = [...current.values()].filter(e => country === "ALL" || e.cc === country);
+  const missing = country === "ALL" ? [...countryName.keys()].filter(cc => !current.has(cc)).map(cc => countryName.get(cc)) : [];
+  let t = `Showing elections up to ${year}`;
+  if (country !== "ALL") t += shown.length ? ` · ${countryName.get(country)}: ${shown[0].label} election` : ` · no ${countryName.get(country)} election before ${year + 1}`;
+  if (missing.length) t += ` · no election yet for ${missing.join(", ")}`;
+  if (mode !== "turnout") t += ". Party families follow ParlGov, linked to EU-NED parties via Party Facts IDs; parties without a link appear as “Not linked to ParlGov”.";
+  if (measure === "change") t += " Change compares each region with the country’s previous election in EU-NED; regions whose NUTS code differs between the two elections show no value.";
+  return t;
+}
+
+tableRows = [...mapState].map(([id, d]) => ({region: regionName.get(id) || id, nuts: id,
+  country: countryName.get(d.e.cc), election: d.e.label, value: d.v}))
+```
+
+
+
+```{ojs}
+//| output: false
+// show only the controls that matter for the chosen view
+{
+  viewof family.style.display = mode === "family" ? "" : "none";
+  viewof party.style.display = mode === "party" ? "" : "none";
+}
+```
+
+<p class="euned-credit" style="font-size:.8rem;color:#6c757d;margin-top:2rem">Data: EU-NED v2.0 (Demirci &amp; Schraff 2026), <a href="https://doi.org/10.7910/DVN/IQRYP5">doi:10.7910/DVN/IQRYP5</a>. Party families: ParlGov, via Party Facts and PolPaL. Boundaries © EuroGeographics / Eurostat GISCO. <a href="about.html">Data &amp; methods</a></p>

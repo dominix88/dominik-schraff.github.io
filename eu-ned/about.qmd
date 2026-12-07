@@ -1,0 +1,86 @@
+---
+title: "EU-NED Explorer: data & methods"
+format:
+  html:
+    css: euned.css
+execute:
+  echo: false
+---
+
+[← Back to the map explorer](index.qmd) · [Download EU-NED (Harvard Dataverse)](https://doi.org/10.7910/DVN/IQRYP5)
+
+## The dataset
+
+The **European NUTS-Level Election Dataset (EU-NED)** provides national parliamentary election results for the regions of the European Union's *Nomenclature of Territorial Units for Statistics* (NUTS). Version 2.0 covers the EU member states plus Norway, Switzerland, Turkey and the United Kingdom, for elections from 1990 to 2025 (Finland from 1983). All results are harmonised to the **NUTS 2024** classification.
+
+Results are reported at NUTS 3 wherever possible. Exceptions:
+
+- **Ireland and the United Kingdom**: NUTS 2 (the UK uses NUTS 2016 codes, since it is no longer part of the NUTS classification).
+- **Slovenia**: NUTS 1.
+- **Greece**: Attica is a single NUTS 2 region until the 2023 elections.
+- **Spain**: the Balearic Islands are reported at NUTS 2, and the Canary Islands as their two provinces, Las Palmas and Santa Cruz de Tenerife.
+
+Parties that received less than 1% of the valid vote, both nationally and in every region, are grouped as *Other*. Votes cast abroad cannot be assigned to a region and are not shown on the map.
+
+**Download the data and the full methodological report:** [Harvard Dataverse, doi:10.7910/DVN/IQRYP5](https://doi.org/10.7910/DVN/IQRYP5)
+
+## How to cite
+
+> Demirci, Buket Buse, and Dominik Schraff. 2026. The European NUTS-Level Election Dataset, National Parliamentary Election Data v2.0. [doi:10.7910/DVN/IQRYP5](https://doi.org/10.7910/DVN/IQRYP5).
+
+> Schraff, Dominik, Ioannis Vergioglou, and Buket Buse Demirci. 2022. The European NUTS-Level Election Dataset: A Tool to Map the European Electoral Geography. *Party Politics*. [doi:10.1177/13540688221083553](https://doi.org/10.1177/13540688221083553).
+
+## What the explorer shows
+
+- **Vote share** is a party's (or party family's) share of the valid votes in a region.
+- **Turnout** is total votes cast divided by the registered electorate.
+- **Change since previous election** is the difference in percentage points from the same region in the country's previous election in EU-NED.
+- **Year slider:** countries hold elections in different years. For a selected year, the map shows each country's most recent election *up to* that year. Hover over a region to see which election it shows.
+- **Colour scales** are fixed across years for a given selection, so colours can be compared over time.
+
+## Party families
+
+Party families come from [ParlGov](https://www.parlgov.org) (Döring, Huber & Manow). EU-NED parties carry [Party Facts](https://partyfacts.herokuapp.com) IDs (Döring & Regel 2019).
+
+**Checking the Party Facts IDs.** Before linking, the explorer checks the IDs in EU-NED:
+
+- IDs that do not exist in Party Facts, or that belong to another country, are replaced by the ID the same party has in other EU-NED elections, or by a uniquely matching Party Facts party.
+- IDs that Party Facts uses as buckets for alliances or "other parties" are removed, so that different parties are not merged.
+- If several parties in one election share an ID, only the party Party Facts registers under it keeps it.
+- Missing IDs are filled from the same party in other elections, or from a uniquely matching Party Facts party of that country that existed at the time.
+
+Every change is listed in `pfid_repairs.csv`.
+
+**Linking to ParlGov.** Each party is linked by the first of these routes that works. All ID routes require the ParlGov party to be in the same country:
+
+1. Party Facts' direct link to a ParlGov party;
+2. Party Facts → Manifesto Project ID, matched to the Manifesto ID stored in ParlGov;
+3. Party Facts → CHES ID, matched to the CHES ID stored in ParlGov;
+4. Party Facts → European Election Study ID, matched to the EES ID stored in ParlGov;
+5. Party Facts → Huber & Inglehart ID, matched to the ID stored in ParlGov;
+6. [PolPaL](https://polpal.org)'s link of the same EU-NED entry (EU-NED v1.0, same election year) to a ParlGov party;
+7. exact match of the party's native or English name with a ParlGov party name in the same country and period;
+8. exact match of the abbreviation with a ParlGov short name in the same country and period;
+9. the same EU-NED party is linked in another election;
+10. alliances that PolPaL records as a grouping, if all its members in that period belong to one ParlGov family;
+11. alliances whose identifiable members (from the abbreviation) all belong to the same family, unless PolPaL lists members of other families;
+12. alliances whose members differ: the family of the first-listed member;
+13. a small number of manual assignments, each documented with the ParlGov party it rests on.
+
+Parties without a link are shown as **Not linked to ParlGov**. Most of them are electoral alliances whose members belong to different families, or parties that are not in ParlGov. A per-party report lists the route and the matched ParlGov party for every party (`family_link_report.csv`). ParlGov's "no family" and "to be coded" categories are shown as **No family**. The table shows the share of all valid votes in each country that could be assigned to a ParlGov family:
+
+```{ojs}
+cov = FileAttachment("data/family_link_coverage.csv").csv({typed: true})
+countries = (await FileAttachment("data/euned_votes.json").json()).countries
+Inputs.table(cov.map(d => ({country: countries[d.country_code], linked: d.linked})), {
+  header: {country: "Country", linked: "Votes linked to a family"},
+  format: {linked: d3.format(".0%")}, sort: "linked", rows: 31
+})
+```
+
+## Sources
+
+- Election results: EU-NED v2.0 (Demirci & Schraff 2026).
+- Region boundaries: © EuroGeographics for the administrative boundaries; Eurostat GISCO, NUTS 2024 and NUTS 2016 (1:10 million).
+- Party families: ParlGov (development version), via Party Facts external links.
+- Alliance memberships and further links: PolPaL – Political Party Links (Bederke & Kaftan 2026), <https://polpal.org>, ODC-By.

@@ -1,9 +1,16 @@
 project:
   type: website
   output-dir: docs
+  resources:
+    - CNAME
+    - eu-ned/data/euned_votes.json
+    - eu-ned/data/euned_regions.geojson
+    - eu-ned/data/euned_background.geojson
+    - eu-ned/data/family_link_coverage.csv
 
 website:
   title: "Dominik Schraff"
+  site-url: https://dominikschraff.com
   navbar:
     left:
       - text: "About"
@@ -16,5 +23,15 @@ website:
         href: cv.qmd
       - text: "Projects"
         href: projects.qmd
+      - text: "EU-NED Explorer"
+        menu:
+          - text: "Map explorer"
+            href: eu-ned/index.qmd
+          - text: "Data & methods"
+            href: eu-ned/about.qmd
+          - text: "Download EU-NED (Dataverse)"
+            href: https://doi.org/10.7910/DVN/IQRYP5
       - text: "Contact"
         href: contact.qmd
+  page-footer:
+    center: "© 2026 Dominik Schraff. All rights reserved."
