@@ -13,13 +13,21 @@ include-in-header:
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 ---
 
-Explore the [European NUTS-Level Election Dataset (EU-NED)](about.qmd) region by region. Choose a party family, a single party or turnout, move the year slider, and click a region to see how its results changed over time. For each country, the map shows the **most recent election up to the selected year**.
+Explore the [European NUTS-Level Election Dataset (EU-NED)](about.qmd) region by region. Choose a party family, a [PopuList](https://popu-list.org/) category (populist, far right, far left, eurosceptic), a single party or turnout, move the year slider, and click a region to see how its results changed over time. For each country, the map shows the **most recent election up to the selected year**.
 
 ::: {.euned-controls}
 
 ```{ojs}
-viewof mode = Inputs.radio(new Map([["Party family", "family"], ["Party", "party"], ["Turnout", "turnout"]]),
+viewof mode = Inputs.radio(new Map([["Party family", "family"], ["PopuList", "populist"], ["Party", "party"], ["Turnout", "turnout"]]),
   {value: "family", label: "Show"})
+```
+
+```{ojs}
+viewof plCat = Inputs.select(raw.populist.categories, {label: "PopuList category", value: "Populist"})
+```
+
+```{ojs}
+viewof plBl = Inputs.toggle({label: "Include borderline cases", value: true})
 ```
 
 ```{ojs}
@@ -172,11 +180,16 @@ sidePanel = {
   let bars = html`<p class="hint">No election in this region up to ${year}.</p>`;
   if (r && r.vv) {
     let rows;
-    if (mode === "party") {
-      rows = [...r.pv].map(([p, v]) => ({label: parties[p].abbr, name: parties[p].en, fam: families[parties[p].fam], share: 100 * v / r.vv, hl: p === sel.pi}))
-        .sort((a, b) => (a.label === "OTHER") - (b.label === "OTHER") || b.share - a.share).slice(0, 12);
+    if (mode === "party" || mode === "populist") {
+      const plOn = mode === "populist" && plCovered(e);
+      rows = [...r.pv].map(([p, v]) => {
+        const fam = families[parties[p].fam];
+        const col = mode === "party" ? famColor.get(fam) : plOn && plIs(p, sel.ci, e.year, sel.bl) ? plColor.get(plCat) : "#c9c6c0";
+        return {label: parties[p].abbr, name: parties[p].en, fam: parties[p].abbr === "OTHER" ? fam : `${fam}\n${plText(p, e)}`,
+                share: 100 * v / r.vv, hl: mode === "party" && p === sel.pi, col};
+      }).sort((a, b) => (a.label === "OTHER") - (b.label === "OTHER") || b.share - a.share).slice(0, 12);
     } else {
-      rows = families.map((f, k) => ({label: f, name: f, fam: f, share: 100 * r.fam[k] / r.vv, hl: mode === "family" && f === family}))
+      rows = families.map((f, k) => ({label: f, name: f, fam: f, share: 100 * r.fam[k] / r.vv, hl: mode === "family" && f === family, col: famColor.get(f)}))
         .filter(d => d.share >= 0.05);
     }
     bars = Plot.plot({
@@ -184,7 +197,7 @@ sidePanel = {
       x: {axis: null, domain: [0, Math.max(...rows.map(d => d.share)) * 1.05]},
       y: {label: null, domain: rows.map(d => d.label), tickSize: 0},
       marks: [
-        Plot.barX(rows, {x: "share", y: "label", fill: d => famColor.get(d.fam), insetTop: 3, insetBottom: 3, rx: 2,
+        Plot.barX(rows, {x: "share", y: "label", fill: "col", insetTop: 3, insetBottom: 3, rx: 2,
                          stroke: d => d.hl ? "#111" : "none", strokeWidth: 1.5,
                          tip: true, title: d =>`${d.name}\n${d.fam}\n${d3.format(".1f")(d.share)}%`}),
         Plot.text(rows, {x: "share", y: "label", text: d => d3.format(".1f")(d.share) + "%", dx: 4, textAnchor: "start", fill: "#333"}),
@@ -199,7 +212,7 @@ sidePanel = {
     if (vNat != null) series.push({key: el.key, label: el.label, v: vNat, who: "National"});
     if (id) { const v = value(id, el); if (v != null) series.push({key: el.key, label: el.label, v, who: "Region"}); }
   }
-  const col = mode === "family" ? famColor.get(family) : mode === "party" && party ? famColor.get(families[party.fam]) : "#2c6fad";
+  const col = baseColor;
   const noSeries = mode === "party" && cc !== sel.pcc;
   const line = noSeries || !series.length ? html`<p class="hint">${noSeries ? "Select this country to chart individual parties." : "No data for this selection."}</p>` :
     Plot.plot({
@@ -219,7 +232,9 @@ sidePanel = {
   return html`<div>
     <h3>${title}</h3>
     <div class="meta">${id ? `${countryName.get(cc)} · NUTS ${id}` : "National total (regions in EU-NED)"}${e ? ` · election ${e.label}` : ""}${turnout}</div>
-    <h6>${mode === "party" ? "Party vote shares" : "Vote shares by party family"}${e ? ", " + e.label : ""}</h6>
+    <h6>${mode === "family" || mode === "turnout" ? "Vote shares by party family" : "Party vote shares"}${e ? ", " + e.label : ""}</h6>
+    ${mode === "populist" && e && plCovered(e) ? html`<div class="euned-key"><span class="sq" style="--c:${plColor.get(plCat)}">${plCat} (PopuList${plBl ? "" : ", excl. borderline"})</span><span class="sq" style="--c:#c9c6c0">Other parties</span></div>` : ""}
+    ${mode === "populist" && e && !plCovered(e) ? html`<p class="hint">The PopuList does not cover ${e.year < raw.populist.first ? "elections before " + raw.populist.first : countryName.get(cc)}.</p>` : ""}
     ${bars}
     <h6 style="margin-top:1rem">${measureLabel} over time</h6>
     ${noSeries || !series.length ? "" : html`<div class="euned-key">${id ? html`<span style="--c:${col}">${title}</span>` : ""}<span class="dash" style="--c:#777">${countryName.get(cc)} (national)</span></div>`}
@@ -252,7 +267,26 @@ famColor = new Map([
 ])
 countryName = new Map(Object.entries(raw.countries))
 countryOptions = [...countryName].sort((a, b) => a[1].localeCompare(b[1])).map(([cc, n]) => [n, cc])
-parties = raw.parties.map(([cc, abbr, en, nat, pfid, f], i) => ({i, cc, abbr, en: en || nat || "", nat, pfid, fam: f}))
+parties = raw.parties.map(([cc, abbr, en, nat, pfid, f, pl], i) => ({i, cc, abbr, en: en || nat || "", nat, pfid, fam: f, pl: pl ?? null}))
+// PopuList: per party [short, English name, per category null | [start, end, start w/o borderline, end w/o borderline]]
+plRows = raw.populist.parties.map(([short, en, cats]) => ({short, en, cats}))
+plCountries = new Set(raw.populist.countries)
+plColor = new Map([["Populist", "#6a3d9a"], ["Far right", "#7a4419"], ["Far left", "#b2182b"], ["Eurosceptic", "#1b7f86"]])
+function plIs(p, k, y, bl) {
+  const q = parties[p].pl;
+  if (q == null) return false;
+  const iv = plRows[q].cats[k];
+  if (!iv) return false;
+  return bl ? iv[0] <= y && y <= iv[1] : iv[2] <= y && y <= iv[3];
+}
+function plCovered(e) { return plCountries.has(e.cc) && e.year >= raw.populist.first; }
+function plText(p, e) {
+  if (!plCovered(e)) return "PopuList: not covered";
+  const q = parties[p].pl;
+  if (q == null) return "PopuList: not listed";
+  const cats = raw.populist.categories.map((c, k) => plIs(p, k, e.year, true) ? c + (plIs(p, k, e.year, false) ? "" : " (borderline)") : null).filter(c => c);
+  return "PopuList: " + (cats.length ? cats.join(", ") : `listed, not classified in ${e.year}`);
+}
 regionName = new Map(geo.features.map(f => [f.properties.id, f.properties.name]))
 regionCountry = new Map(geo.features.map(f => [f.properties.id, f.properties.cc]))
 ```
@@ -303,13 +337,20 @@ partyOptions = parties.filter(p => p.cc === country && p.abbr !== "OTHER").sort(
 ```{ojs}
 //| output: false
 // ------------------------------------------------------------------ the measure
-sel = ({mode, fi: families.indexOf(family), pi: party ? party.i : null, pcc: party ? party.cc : null})
+sel = ({mode, fi: families.indexOf(family), pi: party ? party.i : null, pcc: party ? party.cc : null,
+        ci: raw.populist.categories.indexOf(plCat), bl: plBl})
 
 function rawValue(r, e) {
   if (!r || !e) return null;
   if (sel.mode === "turnout") return (r.el && r.tv != null) ? 100 * r.tv / r.el : null;
   if (!r.vv) return null;
   if (sel.mode === "family") return 100 * r.fam[sel.fi] / r.vv;
+  if (sel.mode === "populist") {
+    if (!plCovered(e)) return null;
+    let s = 0;
+    for (const [p, v] of r.pv) if (plIs(p, sel.ci, e.year, sel.bl)) s += v;
+    return 100 * s / r.vv;
+  }
   if (sel.pi == null || e.cc !== sel.pcc || !e.nat.pv.has(sel.pi)) return null;  // party did not run
   return 100 * (r.pv.get(sel.pi) || 0) / r.vv;
 }
@@ -335,11 +376,14 @@ current = {
 }
 
 measureLabel = {
-  const what = mode === "turnout" ? "Turnout" : mode === "family" ? `${family} vote share` : `${party ? party.abbr : "Party"} vote share`;
+  const what = mode === "turnout" ? "Turnout" : mode === "family" ? `${family} vote share` :
+    mode === "populist" ? `${plCat} vote share` : `${party ? party.abbr : "Party"} vote share`;
   const lower = mode === "party" ? what : what.charAt(0).toLowerCase() + what.slice(1);
   return measure === "change" ? `Change in ${lower} (pp)` : `${what} (%)`;
 }
 fmt = v => (measure === "change" && v > 0 ? "+" : "") + d3.format(".1f")(v)
+baseColor = mode === "family" ? famColor.get(family) : mode === "populist" ? plColor.get(plCat) :
+  mode === "party" && party ? famColor.get(families[party.fam]) : "#2c6fad"
 ```
 
 ```{ojs}
@@ -356,7 +400,7 @@ scale = {
     }
   }
   vals.sort(d3.ascending);
-  const base = mode === "family" ? famColor.get(family) : mode === "party" && party ? famColor.get(families[party.fam]) : "#2c6fad";
+  const base = baseColor;
   if (measure === "change") {
     const m = Math.max(2, Math.ceil((d3.quantileSorted(vals, 0.98) || 2) / 2) * 2);
     const interp = d3.interpolatePRGn;
@@ -427,7 +471,13 @@ noteText = {
   let t = `Showing elections up to ${year}`;
   if (country !== "ALL") t += shown.length ? ` · ${countryName.get(country)}: ${shown[0].label} election` : ` · no ${countryName.get(country)} election before ${year + 1}`;
   if (missing.length) t += ` · no election yet for ${missing.join(", ")}`;
-  if (mode !== "turnout") t += ". Party families follow ParlGov, linked to EU-NED parties via Party Facts IDs; parties without a link appear as “Not linked to ParlGov”.";
+  if (mode === "populist") {
+    const out = [...countryName.keys()].filter(cc => !plCountries.has(cc)).map(cc => countryName.get(cc));
+    t += `. ${plCat} = parties the PopuList ${raw.populist.version} classifies as ${plCat.toLowerCase()} in the election year` +
+      `${plBl ? " (borderline cases included)" : " (borderline cases excluded)"}; parties not on the PopuList count as not ${plCat.toLowerCase()}.` +
+      ` EU-NED parties are linked to the PopuList via Party Facts and ParlGov IDs, names, the leading party of an alliance and a few manual links (see Data & methods).` +
+      ` No values for elections before ${raw.populist.first}${out.length ? " or for " + out.join(", ") + " (not covered)" : ""}.`;
+  } else if (mode !== "turnout") t += ". Party families follow ParlGov, linked to EU-NED parties via Party Facts IDs; parties without a link appear as “Not linked to ParlGov”.";
   if (measure === "change") t += " Change compares each region with the country’s previous election in EU-NED; regions whose NUTS code differs between the two elections show no value.";
   return t;
 }
@@ -443,8 +493,10 @@ tableRows = [...mapState].map(([id, d]) => ({region: regionName.get(id) || id, n
 // show only the controls that matter for the chosen view
 {
   viewof family.style.display = mode === "family" ? "" : "none";
+  viewof plCat.style.display = mode === "populist" ? "" : "none";
+  viewof plBl.style.display = mode === "populist" ? "" : "none";
   viewof party.style.display = mode === "party" ? "" : "none";
 }
 ```
 
-<p class="euned-credit" style="font-size:.8rem;color:#6c757d;margin-top:2rem">Data: EU-NED v2.0 (Demirci &amp; Schraff 2026), <a href="https://doi.org/10.7910/DVN/IQRYP5">doi:10.7910/DVN/IQRYP5</a>. Party families: ParlGov, via Party Facts and PolPaL. Boundaries © EuroGeographics / Eurostat GISCO. <a href="about.html">Data &amp; methods</a></p>
+<p class="euned-credit" style="font-size:.8rem;color:#6c757d;margin-top:2rem">Data: EU-NED v2.0 (Demirci &amp; Schraff 2026), <a href="https://doi.org/10.7910/DVN/IQRYP5">doi:10.7910/DVN/IQRYP5</a>. Party families: ParlGov, via Party Facts and PolPaL. Populist, far-right, far-left and eurosceptic parties: The PopuList 4.0 (Rooduijn et al. 2026), <a href="https://doi.org/10.17605/OSF.IO/2EWKQ">doi:10.17605/OSF.IO/2EWKQ</a>. Boundaries © EuroGeographics / Eurostat GISCO. <a href="about.html">Data &amp; methods</a></p>

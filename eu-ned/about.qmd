@@ -32,7 +32,7 @@ Parties that received less than 1% of the valid vote, both nationally and in eve
 
 ## What the explorer shows
 
-- **Vote share** is a party's (or party family's) share of the valid votes in a region.
+- **Vote share** is a party's (or party family's, or PopuList category's) share of the valid votes in a region.
 - **Turnout** is total votes cast divided by the registered electorate.
 - **Change since previous election** is the difference in percentage points from the same region in the country's previous election in EU-NED.
 - **Year slider:** countries hold elections in different years. For a selected year, the map shows each country's most recent election *up to* that year. Hover over a region to see which election it shows.
@@ -78,9 +78,30 @@ Inputs.table(cov.map(d => ({country: countries[d.country_code], linked: d.linked
 })
 ```
 
+## PopuList categories
+
+The **PopuList** view uses [The PopuList 4.0](https://popu-list.org/) (Rooduijn et al. 2026), an expert-informed classification of European parties as **populist**, **far right**, **far left** and/or **eurosceptic** since 1989. The categories overlap: a party can be, for example, both populist and far right. Each classification has a start and end year, so a party counts in a category only in elections held while the classification applied. Some classifications are marked as *borderline* (less agreement among experts). They are included by default, and the "Include borderline cases" switch removes them, as the PopuList codebook recommends for analyses limited to uncontested cases. The map shows the combined vote share of all parties classified in the chosen category; parties that are not on the PopuList count as not classified. Elections before 1989 (Finland 1983 and 1987) and Turkey, which the PopuList does not cover, show no value.
+
+**Linking to the PopuList.** Each EU-NED party is linked to at most one PopuList party, by the first of these routes that works (all within the same country):
+
+1. the same Party Facts ID (an ID that the PopuList gives to two parties is not used);
+2. the ParlGov party that the family linking found by ID (routes 1–6 above) has this PopuList party's ParlGov ID;
+3. exact match of the abbreviation with the PopuList short name, or of the native or English name with a PopuList name (this links most parties founded after 2019, which have no Party Facts ID in the PopuList);
+4. alliances whose first-listed member is a PopuList party take that party's classification;
+5. a small number of manual links, each with a note (`populist_overrides.csv`).
+
+Three manual decisions affect the totals noticeably:
+
+- The French left alliances NUPES (2022) and Nouveau Front populaire (2024) take the classification of La France insoumise, the leading party, as in the family linking. They also include Socialist, Green and Communist candidates, so the populist and far-left shares for France in 2022 and 2024 are upper bounds.
+- The PopuList gives the Slovenian United Left (ZL) the Party Facts ID of the Social Democrats (SD). The link through that ID is removed, so SD does not count as populist or far left.
+- The Czech Free Bloc (2021) carried the Party Facts ID of Suverenita in EU-NED; it was corrected to Free Bloc's own ID.
+
+Of the 263 PopuList parties in countries covered by EU-NED, 218 are linked. Most of the rest are parties that contested only elections before EU-NED's coverage starts, ran inside larger alliances, or stayed below the 1% threshold and are part of *Other*. One notable gap is in EU-NED itself: Sweden's New Democracy (6.7% in 1991) is not reported separately. The per-party report is `populist_link_report.csv`, and PopuList parties without a link are listed in `populist_unlinked.csv`.
+
 ## Sources
 
 - Election results: EU-NED v2.0 (Demirci & Schraff 2026).
+- PopuList categories: Rooduijn, M., Pirro, A., Halikiopoulou, D., Froio, C., van Kessel, S., de Lange, S., Mudde, C., et al. 2026. *The PopuList 4.0* [data set]. OSF. [doi:10.17605/OSF.IO/2EWKQ](https://doi.org/10.17605/OSF.IO/2EWKQ). See also Rooduijn et al. 2023, *British Journal of Political Science*, [doi:10.1017/S0007123423000431](https://doi.org/10.1017/S0007123423000431).
 - Region boundaries: © EuroGeographics for the administrative boundaries; Eurostat GISCO, NUTS 2024 and NUTS 2016 (1:10 million).
 - Party families: ParlGov (development version), via Party Facts external links.
 - Alliance memberships and further links: PolPaL – Political Party Links (Bederke & Kaftan 2026), <https://polpal.org>, ODC-By.

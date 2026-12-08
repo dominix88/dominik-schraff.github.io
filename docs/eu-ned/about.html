@@ -236,7 +236,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="what-the-explorer-shows" class="level2">
 <h2 class="anchored" data-anchor-id="what-the-explorer-shows">What the explorer shows</h2>
 <ul>
-<li><strong>Vote share</strong> is a party’s (or party family’s) share of the valid votes in a region.</li>
+<li><strong>Vote share</strong> is a party’s (or party family’s, or PopuList category’s) share of the valid votes in a region.</li>
 <li><strong>Turnout</strong> is total votes cast divided by the registered electorate.</li>
 <li><strong>Change since previous election</strong> is the difference in percentage points from the same region in the country’s previous election in EU-NED.</li>
 <li><strong>Year slider:</strong> countries hold elections in different years. For a selected year, the map shows each country’s most recent election <em>up to</em> that year. Hover over a region to see which election it shows.</li>
@@ -301,10 +301,30 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 </div>
 </section>
+<section id="populist-categories" class="level2">
+<h2 class="anchored" data-anchor-id="populist-categories">PopuList categories</h2>
+<p>The <strong>PopuList</strong> view uses <a href="https://popu-list.org/">The PopuList 4.0</a> (Rooduijn et al.&nbsp;2026), an expert-informed classification of European parties as <strong>populist</strong>, <strong>far right</strong>, <strong>far left</strong> and/or <strong>eurosceptic</strong> since 1989. The categories overlap: a party can be, for example, both populist and far right. Each classification has a start and end year, so a party counts in a category only in elections held while the classification applied. Some classifications are marked as <em>borderline</em> (less agreement among experts). They are included by default, and the “Include borderline cases” switch removes them, as the PopuList codebook recommends for analyses limited to uncontested cases. The map shows the combined vote share of all parties classified in the chosen category; parties that are not on the PopuList count as not classified. Elections before 1989 (Finland 1983 and 1987) and Turkey, which the PopuList does not cover, show no value.</p>
+<p><strong>Linking to the PopuList.</strong> Each EU-NED party is linked to at most one PopuList party, by the first of these routes that works (all within the same country):</p>
+<ol type="1">
+<li>the same Party Facts ID (an ID that the PopuList gives to two parties is not used);</li>
+<li>the ParlGov party that the family linking found by ID (routes 1–6 above) has this PopuList party’s ParlGov ID;</li>
+<li>exact match of the abbreviation with the PopuList short name, or of the native or English name with a PopuList name (this links most parties founded after 2019, which have no Party Facts ID in the PopuList);</li>
+<li>alliances whose first-listed member is a PopuList party take that party’s classification;</li>
+<li>a small number of manual links, each with a note (<code>populist_overrides.csv</code>).</li>
+</ol>
+<p>Three manual decisions affect the totals noticeably:</p>
+<ul>
+<li>The French left alliances NUPES (2022) and Nouveau Front populaire (2024) take the classification of La France insoumise, the leading party, as in the family linking. They also include Socialist, Green and Communist candidates, so the populist and far-left shares for France in 2022 and 2024 are upper bounds.</li>
+<li>The PopuList gives the Slovenian United Left (ZL) the Party Facts ID of the Social Democrats (SD). The link through that ID is removed, so SD does not count as populist or far left.</li>
+<li>The Czech Free Bloc (2021) carried the Party Facts ID of Suverenita in EU-NED; it was corrected to Free Bloc’s own ID.</li>
+</ul>
+<p>Of the 263 PopuList parties in countries covered by EU-NED, 218 are linked. Most of the rest are parties that contested only elections before EU-NED’s coverage starts, ran inside larger alliances, or stayed below the 1% threshold and are part of <em>Other</em>. One notable gap is in EU-NED itself: Sweden’s New Democracy (6.7% in 1991) is not reported separately. The per-party report is <code>populist_link_report.csv</code>, and PopuList parties without a link are listed in <code>populist_unlinked.csv</code>.</p>
+</section>
 <section id="sources" class="level2">
 <h2 class="anchored" data-anchor-id="sources">Sources</h2>
 <ul>
 <li>Election results: EU-NED v2.0 (Demirci &amp; Schraff 2026).</li>
+<li>PopuList categories: Rooduijn, M., Pirro, A., Halikiopoulou, D., Froio, C., van Kessel, S., de Lange, S., Mudde, C., et al.&nbsp;2026. <em>The PopuList 4.0</em> [data set]. OSF. <a href="https://doi.org/10.17605/OSF.IO/2EWKQ">doi:10.17605/OSF.IO/2EWKQ</a>. See also Rooduijn et al.&nbsp;2023, <em>British Journal of Political Science</em>, <a href="https://doi.org/10.1017/S0007123423000431">doi:10.1017/S0007123423000431</a>.</li>
 <li>Region boundaries: © EuroGeographics for the administrative boundaries; Eurostat GISCO, NUTS 2024 and NUTS 2016 (1:10 million).</li>
 <li>Party families: ParlGov (development version), via Party Facts external links.</li>
 <li>Alliance memberships and further links: PolPaL – Political Party Links (Bederke &amp; Kaftan 2026), <a href="https://polpal.org" class="uri">https://polpal.org</a>, ODC-By.</li>
